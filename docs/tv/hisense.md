@@ -58,8 +58,8 @@ What the author reports for that TV:
 Not verified here: other models, other regions, firmware versions, and
 Toshiba 50UV1553DB. The menu names above are from that one UK set.
 One secondary article (TechSpot, 26 November 2026) says the microphone is
-used; the author's own write-up says the TV's sound output. Follow the
-primary source.
+used; the author's own write-up says the TV's sound output. The primary
+source is the author's write-up.
 
 Blocking: the upstream list subscribed in [../02-dns-filtering.md](../02-dns-filtering.md)
 has `||acr.unruly.co^` (checked 1 December 2026), which in AdGuard syntax also

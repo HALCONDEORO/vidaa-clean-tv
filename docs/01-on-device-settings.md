@@ -13,8 +13,8 @@ viewing information, usage data, content recognition or advertising.
 
 ## 1. Turn off content recognition (ACR) and usage data
 
-The tracking on VIDAA is called **Enhanced Viewing Service**: it is opt-in
-at setup and recognises what is on screen from its audio. Where the official
+The tracking on VIDAA is called **Enhanced Viewing Service**: it is presented
+at setup (on the reported UK set it was ticked through Select All) and recognises what is on screen from its audio. Where the official
 Hisense VIDAA manuals (U5, U6 and U9) put it:
 
 - **Settings → Advanced settings → Enhanced viewing settings → Enable
