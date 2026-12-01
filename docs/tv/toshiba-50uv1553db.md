@@ -23,3 +23,6 @@ Expected from sources, not yet confirmed on this model:
 
 After the first session this page records the real firmware version and the
 exact menu names observed.
+
+Candidate to look for in the first DNS log: `acr.unruly.co` and `*.acr.unruly.co`
+(reported on a Hisense UK set; unverified on this model).

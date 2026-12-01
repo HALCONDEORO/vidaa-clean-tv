@@ -40,6 +40,13 @@ settings. The vendor documents the recognition setting as covering viewing
 over apps, HDMI and broadcast; its exact scope and effect on the target TV
 remain unverified until logged in [../TESTING.md](../TESTING.md).
 
+Per one published teardown (see [docs/tv/hisense.md](tv/hisense.md)), Personalised
+Ads is not the ACR switch: on that TV the tracking kept sending with Personalised
+Ads off, and stopped when "Agree to Enhanced Viewing Service" was unticked.
+Check both. After a factory reset or a large update, the setup screen can come
+back with "Select All" highlighted: untick the Enhanced Viewing item before
+accepting. Unverified on other models.
+
 Sources: the [VIDAA OS privacy policy](https://www.vidaa.com/os-privacy-policy/)
 describes the Enhanced Viewing Service / ACR opt-out in the device Settings
 menu; the [justatv.eu VIDAA guide](https://justatv.eu/en/guides/cleaning-up-a-hisense-television-with-vidaa)

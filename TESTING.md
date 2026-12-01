@@ -31,3 +31,6 @@ FRITZ!Box (AdGuard Home ran on a separate device; TV DNS set on the TV). Route 1
 (on-device settings) was not logged in this session, so its menu paths remain
 unverified on this model. "Home screen is cleaner" is the owner's observation;
 which tiles disappeared was not itemised. No query-log export was analysed.
+
+Candidate to look for in the first DNS log: `acr.unruly.co` and `*.acr.unruly.co`
+(reported on a Hisense UK set; unverified on this model).
