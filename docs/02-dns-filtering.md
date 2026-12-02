@@ -92,10 +92,21 @@ The upstream author credits the
 [Owen3H fork](https://github.com/Owen3H/Hisense-VIDAA-DNS-Clean-TV-Blocklist)
 that disables those rules; this is a reported workaround, not a test here.
 
-Two additional options stay disabled upstream: `recommend-ui.vidaahub.com`
+Since that snapshot, upstream's 29 November update moved two more rules from
+active to documented-but-disabled (`a56cffeb`): `m.media-amazon.com`, Amazon's
+artwork CDN, whose blocking left Prime Video without thumbnails even with the
+six recommendation rules disabled (upstream issue #4), and
+`tvmodules-vidaa.vidaahub.com`, which also delivers app modules, so blocking
+it stops waipu.tv from launching with error W1 (upstream issue #3). Upstream
+reports 150 active rules becoming 148. These are upstream-reported breakages,
+not observations on our test TVs.
+
+Four options now stay disabled upstream: `recommend-ui.vidaahub.com`
 can affect launcher tiles and artwork; `api-4know-eu.hismarttv.com` can affect
-search suggestions and voice answers. They are not default blocks, and this
-project does not recommend enabling them without observations on your set.
+search suggestions and voice answers; `m.media-amazon.com` costs Prime Video
+artwork; `tvmodules-vidaa.vidaahub.com` costs waipu.tv startup. They are not
+default blocks, and this project does not recommend enabling them without
+observations on your set.
 No rules are copied into our supplement and no TV results are added by this
 documentation update.
 
