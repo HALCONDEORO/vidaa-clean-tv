@@ -36,6 +36,19 @@ keeping the launcher-level recommendation rules active
 this, comment out only the rules you can confirm, not the whole list. If a rule in the upstream list is the cause, report it there -
 breakage reports are how these lists improve.
 
+Update, 29 November 2026: upstream reports that disabling the six rules alone
+did not bring Prime Video thumbnails, profile pictures and Home tiles back,
+because `m.media-amazon.com` (Amazon's artwork CDN) was still blocked
+(upstream issue #4). Upstream now ships that rule disabled by default. If
+Prime Video artwork is still missing after the six rules, check
+`m.media-amazon.com` in your query log before wider unblocks.
+
+Known case - waipu.tv does not launch (error W1): upstream reports that
+`tvmodules-vidaa.vidaahub.com` delivers app modules, not only TV components,
+and blocking it stops waipu.tv from starting (upstream issue #3). Upstream
+now ships that rule disabled by default (29 November 2026). Both are
+upstream-reported cases, not results on our test TVs.
+
 ## Icons or artwork load slowly, or appear as empty placeholders
 
 Known side effect reported by the upstream blocklist author: the launcher
