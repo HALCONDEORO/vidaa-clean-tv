@@ -150,18 +150,45 @@ def iter_queries_adguard_jsonl(path):
                 raise ValueError("Native AdGuard JSONL must be UTF-8") from None
 
 
+def _iter_dnsmasq_only(text):
+    """Yield dnsmasq queries; other log lines are skipped, never read as hostnames."""
+    matched = False
+    for line in text.splitlines():
+        m = DNSMASQ_RE.search(line)
+        if m:
+            matched = True
+            if DOMAIN_RE.fullmatch(m.group(1)):
+                yield norm(m.group(1)), m.group(2), False, None
+    if not matched:
+        raise ValueError("Input does not match --format dnsmasq: no query lines found")
+
+
+INPUT_FORMATS = ("auto", "adguard", "adguard-jsonl", "pihole-ftl", "dnsmasq")
+
+
 def iter_queries_timed(path, input_format="auto"):
     """Yield (domain, client, filtered, timestamp_or_None) from any supported input.
 
     AdGuard Home JSON exports and Pi-hole FTL databases carry timestamps;
     dnsmasq and plain lists yield None in the last field.
+
+    Only "auto" detects the format. Any other name selects that parser alone
+    and raises ValueError, without input values, when the file does not match.
     """
+    if input_format not in INPUT_FORMATS:
+        raise ValueError("Unknown input format; use one of: " + ", ".join(INPUT_FORMATS))
     if input_format == "adguard-jsonl":
         yield from iter_queries_adguard_jsonl(path)
         return
     with open(path, "rb") as fh:
         magic = fh.read(len(SQLITE_MAGIC))
-    if magic == SQLITE_MAGIC:
+    is_sqlite = magic == SQLITE_MAGIC
+    if input_format == "pihole-ftl" and not is_sqlite:
+        raise ValueError("Input does not match --format pihole-ftl: not a SQLite database")
+    if input_format in ("adguard", "dnsmasq") and is_sqlite:
+        raise ValueError("Input does not match --format %s: it is a SQLite database"
+                         % input_format)
+    if is_sqlite:
         yield from iter_queries_pihole_ftl(path)
         return
     with open(path, "r", encoding="utf-8", errors="replace") as fh:
@@ -172,6 +199,11 @@ def iter_queries_timed(path, input_format="auto"):
         # RecursionError: JSON nested beyond the interpreter limit is not a
         # usable log; treat it like any other unrecognized format.
         data = None
+    if input_format == "dnsmasq":
+        if isinstance(data, (dict, list)):
+            raise ValueError("Input does not match --format dnsmasq: it is JSON")
+        yield from _iter_dnsmasq_only(text)
+        return
     if isinstance(data, dict) and isinstance(data.get("data"), list):
         for entry in data["data"]:
             if not isinstance(entry, dict):
@@ -196,6 +228,9 @@ def iter_queries_timed(path, input_format="auto"):
             reason = str(entry.get("reason") or "")
             yield name, str(client), reason.startswith("Filtered"), parse_timestamp(entry.get("time"))
         return
+    if input_format == "adguard":
+        raise ValueError("Input does not match --format adguard: expected a JSON "
+                         "export with a \"data\" list")
     for line in text.splitlines():
         m = DNSMASQ_RE.search(line)
         if m:
@@ -261,8 +296,11 @@ def main():
 def run_cli():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("logfile", help="Query log: AdGuard Home JSON, Pi-hole FTL database, dnsmasq log, or plain domain list")
-    ap.add_argument("--format", choices=("auto", "adguard-jsonl"), default="auto",
-                    help="Use adguard-jsonl for a local native AdGuard Home querylog.json copy; auto keeps existing export formats")
+    ap.add_argument("--format", choices=INPUT_FORMATS, default="auto",
+                    help="Input format. auto (default) detects every format except adguard-jsonl, and is the "
+                         "only choice for plain domain lists; adguard: JSON export; adguard-jsonl: local native "
+                         "AdGuard Home querylog.json copy; pihole-ftl: SQLite database; dnsmasq: log lines. "
+                         "An explicit format fails if the input does not match")
     ap.add_argument("--client", help="Only count queries from this client IP (e.g. the TV)")
     ap.add_argument("--clients", action="store_true",
                     help="List client identifiers and query counts to help choose --client")
