@@ -38,6 +38,9 @@ Las [fichas por modelo](tv/README.md) siguen en inglés. Una actualización de
 firmware es motivo para volver a comprobar los pasos afectados, no para
 copiar los resultados de otro modelo.
 
+Si una aplicación concreta falla después de activar el filtrado DNS, sigue la
+[guía para recuperarla](08-app-compatibility.es.md), en español.
+
 ## Proyectos de Home nativo o launcher
 
 [nineodernein/hisense-vidaa-clean-home](https://github.com/nineodernein/hisense-vidaa-clean-home)
