@@ -11,10 +11,24 @@ Checks:
   - optionally, no overlap with an upstream list (--upstream FILE),
     including subdomains of upstream rules
 
-Exit code 0 when valid, 1 with diagnostics otherwise.
+Exit code 0 when valid, 1 with diagnostics otherwise (2 for bad arguments).
 
 Usage:
   python3 validate_blocklist.py LIST [--upstream UPSTREAM_LIST]
+                                [--candidate HOSTNAME]...
+
+Match preview (--candidate, repeatable), printed only when LIST is valid:
+  exact      a rule in LIST names the hostname itself
+  parent     a ||parent^ rule in LIST covers the hostname as a subdomain
+  unmatched  no rule in LIST covers it (a plain-hostname rule never covers
+             its subdomains)
+Example:
+  python3 validate_blocklist.py my-list.txt --candidate app.example.com \\
+      --candidate cdn.example.net
+The preview is read-only and offline. It compares names with LIST only: it does
+not apply --upstream, allowlists, client policy or other lists, sends no DNS
+query, and does not show what a TV requests or whether an app will work.
+A match does not change the exit code.
 """
 
 import argparse
@@ -56,6 +70,38 @@ def load_rules(path):
     return rules, errors
 
 
+def candidate_hostname(value):
+    """argparse type: a plain hostname, lowercased. No rules, URLs or globs."""
+    if not HOSTNAME_RE.fullmatch(value):
+        raise argparse.ArgumentTypeError(f"not a valid hostname: {value!r}")
+    return value.lower()
+
+
+def match_candidate(host, rules):
+    """Return (kind, lineno, raw) for each rule covering host, closest first.
+
+    Same scope as the redundancy checks: any rule matches its own name
+    ("exact"); only ||parent^ also matches subdomains ("parent").
+    """
+    matches = [("exact", lineno, raw) for lineno, raw, domain in rules
+               if domain == host]
+    for parent in parent_domains(host):
+        matches.extend(("parent", lineno, raw) for lineno, raw, domain in rules
+                       if domain == parent and raw.startswith("||"))
+    return matches
+
+
+def print_preview(candidates, rules):
+    print("PREVIEW rule-text match only; not policy/allowlist evaluation, "
+          "not a DNS observation")
+    for host in dict.fromkeys(candidates):
+        matches = match_candidate(host, rules)
+        for kind, lineno, raw in matches:
+            print(f"  {host}: {kind} (line {lineno}: {raw})")
+        if not matches:
+            print(f"  {host}: unmatched")
+
+
 def main():
     try:
         run_cli()
@@ -67,6 +113,9 @@ def run_cli():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("listfile", help="Blocklist to validate (AdGuard format or plain hostnames)")
     ap.add_argument("--upstream", help="Upstream list; rules duplicated there are reported as errors")
+    ap.add_argument("--candidate", action="append", default=[], metavar="HOSTNAME",
+                    type=candidate_hostname,
+                    help="Preview offline whether LIST's rules match this hostname (repeatable)")
     args = ap.parse_args()
 
     rules, errors = load_rules(args.listfile)
@@ -111,6 +160,8 @@ def run_cli():
             print(f"ERROR {e}", file=sys.stderr)
         sys.exit(1)
     print(f"OK {args.listfile}: {len(rules)} rules valid")
+    if args.candidate:
+        print_preview(args.candidate, rules)
 
 
 if __name__ == "__main__":
