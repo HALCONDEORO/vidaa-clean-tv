@@ -41,6 +41,10 @@ This page installs no rules and supplies no automatic app allowlist.
 
 ## What an app report needs
 
+For a breakage you can reproduce, open an
+[app regression report](https://github.com/HALCONDEORO/vidaa-clean-tv/issues/new?template=app-regression.yml).
+Issues are public: read the privacy warning at the top of the form first.
+
 Use [contribution guidance](../CONTRIBUTING.md#reporting-a-new-model) and record:
 
 - Date, exact model, region and full firmware/build; app version if visible.

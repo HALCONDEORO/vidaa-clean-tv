@@ -1,0 +1,93 @@
+name: App regression report
+description: Report a reproducible app breakage seen with DNS filtering or a settings change
+title: "[app]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public. Do not post raw DNS or query logs, account details, serial numbers, IP or MAC addresses, or screenshots you have not redacted.** Describe what you saw in words instead.
+
+        Report one app action per issue. Write `unknown` or `untested` rather than guessing: both are useful answers.
+  - type: input
+    id: app
+    attributes:
+      label: App and version
+      description: Write "version unknown" if the app does not show one.
+      placeholder: e.g. Example Player, version unknown
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Brand and exact model
+      description: The model only, never the serial number.
+      placeholder: Brand + model number
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: Settings > Support > System info, or the closest equivalent on your set. Write "unknown" if you cannot find it.
+    validations:
+      required: true
+  - type: input
+    id: region
+    attributes:
+      label: Region / country
+      placeholder: e.g. Spain, Germany
+    validations:
+      required: true
+  - type: input
+    id: test_date
+    attributes:
+      label: Test date
+      description: Use YYYY-MM-DD. Leave out the exact time.
+    validations:
+      required: true
+  - type: textarea
+    id: filtering
+    attributes:
+      label: DNS filter and list revision
+      description: Filter name and version, public list URL, and its revision or last-refresh date. Write "revision unknown" instead of guessing from today's list. Leave out private resolver addresses and personal DNS profile IDs.
+      placeholder: |
+        Filter and version:
+        List URL:
+        List revision or last refresh (or unknown):
+    validations:
+      required: true
+  - type: textarea
+    id: action
+    attributes:
+      label: Exact app action
+      description: The smallest repeatable steps, such as launch, sign-in, browse artwork, start playback, seek, subtitles or casting. Include what you expected. Repeat this same action for all three observations below.
+    validations:
+      required: true
+  - type: textarea
+    id: before
+    attributes:
+      label: Observed before filtering
+      description: Result of the same action with filtering off. Write "untested" if you did not try it.
+    validations:
+      required: true
+  - type: textarea
+    id: after_change
+    attributes:
+      label: Observed after one change
+      description: Name the single change you made (for example, enabling one list), then the result of the same action. Write "untested" if you did not isolate one change.
+    validations:
+      required: true
+  - type: textarea
+    id: after_rollback
+    attributes:
+      label: Observed after rollback
+      description: Result of the same action after reverting only that change. Write "untested" if you did not revert it.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy confirmation
+      options:
+        - label: I checked that this report contains no raw logs, account details, serial numbers, IP or MAC addresses, or unredacted screenshots.
+          required: true
