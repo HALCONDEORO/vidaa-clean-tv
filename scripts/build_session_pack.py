@@ -26,7 +26,8 @@ import sys
 import tempfile
 from collections import Counter
 
-from classify_dns_log import DOMAIN_RE, iter_queries, load_blocklist, norm, is_blocked
+from classify_dns_log import (DOMAIN_RE, iter_queries, iter_queries_timed, load_blocklist,
+                              norm, is_blocked)
 
 CSS = """
 body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 46rem;
@@ -51,6 +52,22 @@ td.num, th.num { text-align: right; }
 """
 
 
+# Spans are published only as wide bands: an exact duration is needlessly
+# revealing. Upper bounds are exclusive, in seconds.
+HOUR = 3600
+DAY = 24 * HOUR
+SPAN_BANDS = (
+    (HOUR, "Under 1 hour"),
+    (6 * HOUR, "1 to 6 hours"),
+    (DAY, "6 to 24 hours"),
+    (3 * DAY, "1 to 3 days"),
+    (7 * DAY, "3 to 7 days"),
+    (28 * DAY, "1 to 4 weeks"),
+)
+# The longer span must reach this multiple of the shorter to be called unequal.
+UNEQUAL_SPAN_RATIO = 1.5
+
+
 class PrivateArgumentParser(argparse.ArgumentParser):
     """Never echo raw arguments: a mistyped option can carry a client value."""
 
@@ -68,12 +85,19 @@ def summarize(path, input_format, blocked, name_domains, client=None):
     parsed = 0
     total = 0
     filtered = 0
+    timed = 0
+    earliest = latest = None
     all_domains = Counter()
-    for domain, query_client, is_filtered in iter_queries(path, input_format):
+    for domain, query_client, is_filtered, stamp in iter_queries_timed(path, input_format):
         parsed += 1
         if client is not None and query_client != client:
             continue
         total += 1
+        if stamp is not None:
+            timed += 1
+            # min/max, not first/last: exports may be newest-first.
+            earliest = stamp if earliest is None else min(earliest, stamp)
+            latest = stamp if latest is None else max(latest, stamp)
         all_domains[domain] += 1
         if is_filtered:
             filtered += 1
@@ -89,7 +113,14 @@ def summarize(path, input_format, blocked, name_domains, client=None):
                 continue
             if domain in named and is_filtered:
                 named[domain] = (named[domain][0], named[domain][1] + 1)
+    # Only the duration leaves this function, never either endpoint. One
+    # record, or records sharing one instant, have no meaningful span.
+    span_seconds = None
+    if timed and latest > earliest:
+        span_seconds = (latest - earliest).total_seconds()
     return {
+        "timed": timed,
+        "span_seconds": span_seconds,
         "parsed": parsed,
         "total": total,
         "filtered": filtered,
@@ -110,6 +141,46 @@ def load_blocklists(paths):
 
 def _pct(part, whole):
     return (100.0 * part / whole) if whole else 0.0
+
+
+def _span_text(stats):
+    """Describe the observed record span as a coarse band."""
+    if not stats["timed"]:
+        return "Unknown (no timestamps)"
+    if stats["span_seconds"] is None:
+        return "Not meaningful (fewer than two distinct times)"
+    for upper, label in SPAN_BANDS:
+        if stats["span_seconds"] < upper:
+            return label
+    return "4 weeks or more"
+
+
+def _coverage_notes(after, before):
+    """Return plain-text caveats about missing, partial or unequal coverage."""
+    notes = ["The observed record span is the approximate time between the earliest "
+             "and latest timestamped records. It is not elapsed session time: "
+             "capture may have started earlier or ended later, and gaps are not shown."]
+    logs = [("earlier log", before), ("current log", after)] if before else [("log", after)]
+    for name, stats in logs:
+        if not stats["timed"]:
+            notes.append("Missing window: the {} has no usable timestamps.".format(name))
+        elif stats["timed"] < stats["total"]:
+            notes.append("Partial coverage: some records in the {} have no usable "
+                         "timestamp, so its span describes only the timestamped "
+                         "ones.".format(name))
+    if before:
+        b_span, a_span = before["span_seconds"], after["span_seconds"]
+        if b_span is None or a_span is None:
+            notes.append("Windows cannot be compared: at least one log has no "
+                         "meaningful span. Do not assume the logs cover equal time.")
+        elif max(a_span, b_span) >= UNEQUAL_SPAN_RATIO * min(a_span, b_span):
+            notes.append("Unequal windows: the {} log has a noticeably longer observed "
+                         "span. Raw counts are not directly comparable.".format(
+                             "current" if a_span > b_span else "earlier"))
+        else:
+            notes.append("The observed spans are of similar length. That does not "
+                         "show equal session time or equal use.")
+    return notes
 
 
 def render_html(after, before, generated_on, client_selected=False,
@@ -147,6 +218,20 @@ def render_html(after, before, generated_on, client_selected=False,
                    for i, label in enumerate(metrics))
     summary_table = "<table><thead><tr><th>Metric</th>{}</tr></thead><tbody>{}</tbody></table>".format(
         col_head, rows)
+
+    def coverage_cells(stats):
+        return ("{} of {}".format(stats["timed"], stats["total"]), _span_text(stats))
+
+    b_coverage = coverage_cells(before) if before else (None, None)
+    a_coverage = coverage_cells(after)
+    coverage_rows = "".join(
+        metric_row(label, b_coverage[i], a_coverage[i])
+        for i, label in enumerate(("Timestamped records",
+                                   "Observed record span (approximate)")))
+    coverage_table = ("<table><thead><tr><th>Coverage</th>{}</tr></thead>"
+                      "<tbody>{}</tbody></table>").format(col_head, coverage_rows)
+    coverage_notes = "".join("<p class=\"note\">{}</p>\n".format(html.escape(note))
+                             for note in _coverage_notes(after, before))
 
     comparison_note = ""
     if before:
@@ -211,6 +296,9 @@ DNS query log(s). The logs themselves stay on the owner's machine.</p>
 {summary_table}
 {comparison_note}{scope_note}
 
+<h2>Coverage</h2>
+{coverage_table}
+{coverage_notes}
 <h2>Named domains</h2>
 <p>{named_intro}</p>
 {named_table}
@@ -220,7 +308,8 @@ DNS query log(s). The logs themselves stay on the owner's machine.</p>
 explicitly. Every other domain appears only as an aggregate count. Blocklist
 matches are counted in aggregate too: matching a list is not evidence that a
 domain is public or harmless. Client addresses, timestamps, DNS answers and
-file names were never read into this report. Aggregate counts still describe
+file names are never written to this report; timestamps are used only for the
+record count, coarse span and coverage notes above. Aggregate counts still describe
 overall usage volume; share the report only where that is acceptable.</p>
 
 <h2>Method</h2>
@@ -232,6 +321,7 @@ without network access. Conclusions cover only queries visible in the logs.</p>
 </html>
 """.format(css=CSS, date=html.escape(generated_on), summary_table=summary_table,
            comparison_note=comparison_note, scope_note=scope_note,
+           coverage_table=coverage_table, coverage_notes=coverage_notes,
            named_intro=html.escape(named_intro),
            named_table=named_table)
 
