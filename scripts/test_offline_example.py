@@ -38,7 +38,9 @@ class OfflineExampleTest(unittest.TestCase):
                 built = html.unescape(report.read_text(encoding="utf-8"))
             # First and last cells: the Spanish table adds a translation between.
             documented = rows(r"(?m)^\| ([^|]+) \|(?:[^|\n]+\|)? ([^|]+) \|$", text)[1:]
-            actual = rows(r'<tr><td>([^<]+)</td><td class="num">([^<]+)</td></tr>', built)
+            summary = re.search(r"<table><thead><tr><th>Metric</th>.*?<tbody>(.*?)</tbody></table>", built, re.S)
+            self.assertIsNotNone(summary, page)
+            actual = rows(r'<tr><td>([^<]+)</td><td class="num">([^<]+)</td></tr>', summary.group(1))
             self.assertEqual(5, len(actual))
             self.assertEqual(actual, documented, page)
             self.assertIn("No domain is named in this report.", built)

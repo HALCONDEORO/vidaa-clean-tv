@@ -122,7 +122,8 @@ The Summary table should show exactly this:
 | Blocklist matches (counted, not named) | 1 (2 queries) |
 | Other domains (counted, not named) | 2 (2 queries) |
 
-Below it, the page should say "No domain is named in this report." The date
+The separate Coverage section describes the timestamps in the log, not how
+long the TV was in use. The page should also say "No domain is named in this report." The date
 is the day you built it. If a number differs, check that you used both
 example files unchanged.
 

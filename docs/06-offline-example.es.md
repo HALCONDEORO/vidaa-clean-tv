@@ -132,7 +132,8 @@ traducción que no aparece en el informe):
 | Blocklist matches (counted, not named) | Coincidencias con la lista (contadas, sin nombrar) | 1 (2 queries) |
 | Other domains (counted, not named) | Otros dominios (contados, sin nombrar) | 2 (2 queries) |
 
-Debajo debe aparecer "No domain is named in this report." (no se nombra
+La sección aparte «Coverage» describe las marcas de tiempo del registro, no
+cuánto tiempo estuvo en uso el televisor. También debe aparecer "No domain is named in this report." (no se nombra
 ningún dominio). La fecha es la del día en que lo generas. Si un número no
 coincide, comprueba que usaste los dos archivos de ejemplo sin modificar.
 
