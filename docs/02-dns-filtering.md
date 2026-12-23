@@ -1,5 +1,7 @@
 # Route 2: DNS filtering
 
+English | [Español](02-dns-filtering.es.md)
+
 **What it is:** a DNS filter can block matching domain lookups that reach it.
 That is not a view of every TV connection: cached answers, other resolvers or
 encrypted DNS can leave traffic outside its query log. The TV software is not
@@ -25,7 +27,8 @@ other devices already use. Record the previous DNS and list settings first.
 
 ## The blocklist
 
-Subscribe, do not copy:
+Subscribe, do not copy. **Complete the
+[preflight](#tv-only-trial-and-rollback) before adding it:**
 
 ```text
 https://raw.githubusercontent.com/ipanalytics/Hisense-VIDAA-DNS-Clean-TV-Blocklist/main/Blocked_Domains_AdGuard.txt
@@ -44,7 +47,7 @@ if your filter wants plain hostnames.
 
 AdGuard Home: do not assume **Client settings** offers a per-client blocklist
 selector. As checked 24 November 2026, the upstream
-[per-client list assignment proposal](https://github.com/AdguardTeam/AdGuardHome/issues/8274)
+[per-client list assignment proposal](https://github.com/AdguardTeam/AdGuardHome/pull/8274)
 is still open. The official
 [client guide](https://adguard-dns.io/kb/adguard-home/clients/) documents custom
 rules using `client`/`ctag`, not assigning a downloaded subscription to one TV.
@@ -62,6 +65,8 @@ Pi-hole: **Group Management** (v5; **Clients/Groups** on v6) → create a
 group (for example `tv`), add the TV as a client by IP or MAC, then assign
 the VIDAA list to that group only. Every other device keeps your previous
 setup unchanged, and removing the TV from the group reverts it instantly.
+This is a different setup: do not use groups on a shared Pi-hole as a
+substitute for the first TV-only trial below.
 
 The author's observations come from Hisense VIDAA sets in Europe/Germany;
 individual rule comments distinguish observed hosts from inferred candidates.
@@ -109,6 +114,68 @@ default blocks, and this project does not recommend enabling them without
 observations on your set.
 No rules are copied into our supplement and no TV results are added by this
 documentation update.
+
+## TV-only trial and rollback
+
+This is a proposed procedure, not a result verified on a TV. Menu names and
+behavior vary by model and firmware.
+
+### Preflight
+
+Complete items 1-4 before changing the TV's DNS. If you cannot, do not continue.
+
+1. **Record the current state.** Model, firmware, whether IP and DNS are
+   automatic or manual, and every address shown: IP, subnet mask, gateway and
+   all DNS servers. Also record the resolver's active lists. Keep the
+   addresses private.
+2. **Check streaming without the filter.** On the original DNS, open the home
+   screen and every app you use. Record whether each one loads, shows artwork,
+   can search and plays a video. Anything already failing is not caused by the
+   filter.
+3. **Confirm that only the TV is affected.** The trial resolver must be
+   dedicated to it. Do not change DNS on the router or on other devices.
+4. **Choose how to change DNS.** Read the next section and make sure you know
+   how to return to the original mode before you start.
+5. **Test without the list first.** Point the TV at the dedicated resolver and
+   repeat item 2. If that works, add the list and repeat it again. This
+   separates a resolver failure from a block.
+
+After each change, look in the dedicated resolver's log for a new query from
+the TV and none from any other device. An empty log does not prove that the
+filter works; see
+[what to check](../TROUBLESHOOTING.md#the-query-log-shows-no-traffic-from-the-tv).
+If fixing it means changing the router, stop the trial.
+
+### Automatic or static DNS
+
+- **Automatic:** the TV uses the DNS the network hands out. Changing that on
+  the router can affect other devices, so it does not suit this trial.
+- **Static (manual):** you enter the dedicated resolver's address on the TV, and
+  that address must not change during the trial. If the TV requires manual IP settings too, confirm a static address reserved
+  for the TV or a free address outside the DHCP pool, plus the correct subnet
+  mask and gateway. Do not copy an unreserved DHCP lease into a static setting.
+  Stop if you cannot confirm a safe address.
+- **Secondary DNS:** do not add a public one as a fallback. Queries that go to
+  it bypass the filter and its log.
+- **Going back:** if it was automatic, restore automatic IP and DNS; if it was
+  manual, enter the original values. Removing the list does not change the
+  TV's DNS.
+
+### Rollback matrix
+
+| Situation | First action | Then |
+|---|---|---|
+| An app fails or artwork is missing | Reproduce the failure and see what was blocked at that moment | Allow only the likeliest domain and retest. If you need the app now, restore the recorded DNS |
+| Nothing loads or the resolver does not answer | Restore the recorded DNS on the TV | Repeat the baseline check and repair the resolver with the TV already off it |
+| The failure remains after restoring DNS | Compare every network value with your record | Power-cycle the TV and retest. If it continues, do not blame the filter alone |
+| Another device is affected | Stop the trial and undo the network change that reached it | Remove the list from any shared resolver and check that device |
+| You end the trial | Restore the recorded DNS on the TV first | Repeat the baseline check; only then remove the list or shut down the resolver |
+{:.responsive-cards}
+
+To isolate a block, follow the
+[per-app procedure](../TROUBLESHOOTING.md#an-app-stopped-loading-after-enabling-the-blocklist).
+Record what failed and what you restored with the
+[first-session protocol](05-first-hardware-session.md).
 
 ## Other community lists
 
