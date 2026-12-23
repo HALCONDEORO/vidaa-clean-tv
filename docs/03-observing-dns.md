@@ -23,9 +23,9 @@ none of those. DNS counts do not reveal payload contents or all outbound traffic
    settings.
 3. Get the query log. AdGuard Home: export from the web UI, or use
    `scripts/fetch_query_log.py`, which pulls it from the `/control/querylog`
-   API of your own AdGuard Home. Pi-hole: copy `/etc/pihole/pihole-FTL.db`
-   to your working directory (copy, never move: Pi-hole keeps writing to the
-   original) and classify the copy; the classifier opens it read-only.
+   API of your own AdGuard Home. Pi-hole: make a SQLite backup as described in
+   [Back up a live Pi-hole database](#back-up-a-live-pi-hole-database), then
+   classify that backup. Do not `cp`, `scp` or move the live file.
 
    Credential and data hygiene:
 
@@ -72,8 +72,8 @@ python3 scripts/classify_dns_log.py querylog.json \
     --blocklist Blocked_Domains.txt \
     --min-count 3 --rules
 
-# Pi-hole: same command on a copy of the FTL database
-python3 scripts/classify_dns_log.py pihole-FTL.db \
+# Pi-hole: same command on the verified backup (see below)
+python3 scripts/classify_dns_log.py ~/ftl-capture/pihole-FTL.db \
     --client 192.0.2.50 \
     --blocklist Blocked_Domains.txt \
     --min-count 3 --rules
@@ -91,6 +91,89 @@ databases; dnsmasq logs and plain domain lists cannot produce a timeline. A time
 time - for example whether queries spike right after you unblock a domain.
 Volume says nothing about what data was sent, so use it to decide when to
 look closer, not to draw conclusions about content.
+
+### Back up a live Pi-hole database
+
+Pi-hole FTL keeps writing to `/etc/pihole/pihole-FTL.db`, by default in
+[write-ahead log (WAL) mode](https://github.com/pi-hole/FTL/blob/master/src/config/config.c)
+(`database.useWAL`). Committed queries can then sit in `pihole-FTL.db-wal`
+until SQLite moves them into the main file. Copying only the main file can
+silently miss them, and
+[copying a database while it is being written](https://sqlite.org/howtocorrupt.html#_backup_or_restore_while_a_transaction_is_active)
+can produce a corrupt copy. Copying the `-wal` file as well does not help:
+the separate copies are not taken at the same instant.
+
+Use SQLite's `.backup` command instead. It uses the
+[online backup API](https://sqlite.org/backup.html), reads committed WAL
+content and writes one consistent file. Pi-hole
+[documents this method](https://docs.pi-hole.net/database/query-database/#backup-database)
+for use while FTL is running.
+
+**1. On the Pi-hole host**, in a shell of your normal user, with FTL running.
+This needs the `sqlite3` command-line tool, and free space for a second copy
+of the database. If you changed `files.database`, use that path.
+
+```sh
+(
+  set -eu
+  umask 077
+  dir=$(mktemp -d "$HOME/ftl-capture.XXXXXX")
+  cd "$dir"
+  sudo sqlite3 -readonly /etc/pihole/pihole-FTL.db ".backup pihole-FTL.db"
+  sudo chown "$(id -u):$(id -g)" pihole-FTL.db
+  chmod 600 pihole-FTL.db
+  printf 'Backup ready in: %s\n' "$dir"
+)
+```
+
+- `sudo` is there because the live file is normally not readable by other
+  users. Do not loosen permissions on `/etc/pihole` or its files instead.
+- [`-readonly`](https://sqlite.org/cli.html) stops this connection from
+  changing database content. SQLite may still use the live `-shm` file to
+  coordinate locks; that is
+  [normal for WAL readers](https://sqlite.org/wal.html).
+  Never delete the live `-wal` or `-shm` file, and do not add `immutable=1`:
+  it tells SQLite to ignore changes and locking on a file that is changing.
+- The new directory is accessible only to your user (and root), and the backup
+  only readable by you (and root).
+- Run it on the machine that runs FTL, not over a network share:
+  [WAL does not work over a network filesystem](https://sqlite.org/wal.html).
+- If another process writes during the backup, SQLite may start the copy
+  again. If the command reports an error, no "Backup ready" line appears:
+  discard that directory and run the block again at a quieter time.
+- FTL saves queries [periodically, once per minute by default](https://docs.pi-hole.net/database/query-database/).
+  Wait a couple of minutes after the TV activity you want to capture. The
+  backup cannot contain queries FTL has not saved yet.
+
+**2. On the computer with this repository**, fetch the backup into a private
+directory outside the checkout. Replace `piuser`, the documentation address
+and the `XXXXXX` suffix with your own (skip this if it is the same machine,
+and use the printed directory in the commands below):
+
+```sh
+mkdir -m 700 ~/ftl-capture
+scp -o User=piuser \
+    192.0.2.10:ftl-capture.XXXXXX/pihole-FTL.db ~/ftl-capture/
+chmod 600 ~/ftl-capture/pihole-FTL.db
+```
+
+**3. On that same computer**, verify the backup, not the live database:
+
+```sh
+sqlite3 -readonly ~/ftl-capture/pihole-FTL.db "PRAGMA integrity_check;"
+sqlite3 -readonly ~/ftl-capture/pihole-FTL.db \
+    "SELECT count(*), datetime(min(timestamp),'unixepoch'), datetime(max(timestamp),'unixepoch') FROM queries;"
+```
+
+The first command must print `ok`. The second prints the number of queries and
+the first and last times in UTC; the last should be close to when you made the
+backup if clients were active. `ok` means the file is structurally sound, not
+that FTL logged every lookup. These checks print no domains or clients.
+
+The backup holds the browsing history of **every** client Pi-hole served, not
+only the TV. Do not upload or attach it. `.gitignore` does not cover `*.db`,
+so keep it out of the checkout. When finished, delete the capture directories
+you created on both machines, and never anything in `/etc/pihole`.
 
 ### Supported comparison lists
 
