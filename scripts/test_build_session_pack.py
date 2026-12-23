@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -268,6 +270,159 @@ class TestSessionPack(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             pack.main([str(self.log), "-o", str(self.out), "--date", "tomorrow"])
         self.assertNotEqual(cm.exception.code, 0)
+
+
+class TestClientSelection(unittest.TestCase):
+    """Two synthetic devices share one log; only the selected one may count."""
+
+    TV, OTHER, OLD_TV = "192.0.2.50", "192.0.2.99", "192.0.2.51"
+    ADS, SHARED = "ads.example.com", "shared.example.net"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.out = self.dir / "report.html"
+        self.blocklist = self.dir / "list.txt"
+        self.blocklist.write_text("||ads.example.com^\n||only-other.example.org^\n",
+                                  encoding="utf-8")
+        # TV: 4 queries, 1 blocked, 2 unique, 1 matched (3 queries).
+        self.log = self.write_log("now.json", [
+            (self.ADS, self.TV, True), (self.ADS, self.TV, False),
+            (self.ADS, self.TV, False), (self.SHARED, self.TV, False),
+            (self.ADS, self.OTHER, True), (self.SHARED, self.OTHER, True),
+            ("only-other.example.org", self.OTHER, True)])
+        # In the earlier log the TV had another address, and its current
+        # address belonged to a different device.
+        self.before = self.write_log("old.json", [
+            (self.ADS, self.OLD_TV, True), (self.ADS, self.OLD_TV, True),
+            (self.SHARED, self.OLD_TV, False), ("third.example.org", self.OLD_TV, False),
+            ("fourth.example.org", self.OLD_TV, False),
+            (self.SHARED, self.TV, True)])
+
+    def write_log(self, name, rows):
+        path = self.dir / name
+        path.write_text(json.dumps({"data": [
+            {"question": {"name": domain}, "client": client,
+             "reason": "FilteredBlackList" if blocked else "NotFilteredNotFound"}
+            for domain, client, blocked in rows]}), encoding="utf-8")
+        return path
+
+    def run_pack(self, *extra):
+        """Return (exit code, combined stdout and stderr)."""
+        stream = io.StringIO()
+        code = 0
+        with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+            try:
+                pack.main([str(self.log), "-o", str(self.out), "--date", "2026-11-24",
+                           "--blocklist", str(self.blocklist),
+                           "--name-domain", self.ADS, "--name-domain", self.SHARED,
+                           *extra])
+            except SystemExit as exc:
+                code = exc.code
+        return code, stream.getvalue()
+
+    def report(self, *extra):
+        code, output = self.run_pack(*extra)
+        self.assertEqual(code, 0, output)
+        text = self.out.read_text(encoding="utf-8")
+        for client in (self.TV, self.OTHER, self.OLD_TV):
+            self.assertNotIn(client, text)
+            self.assertNotIn(client, output)
+        return text
+
+    def assert_metrics(self, report, *columns):
+        labels = ("Queries", "Blocked", "Unique domains in the log",
+                  "Blocklist matches (counted, not named)",
+                  "Other domains (counted, not named)")
+        for label, values in zip(labels, zip(*columns)):
+            cells = "".join('<td class="num">%s</td>' % value for value in values)
+            self.assertIn("<tr><td>%s</td>%s</tr>" % (label, cells), report)
+
+    def assert_named(self, report, domain, *numbers):
+        row = report.split('<td data-label="Domain">%s</td>' % domain)[1].split("</tr>")[0]
+        self.assertEqual([cell.split("</td>")[0] for cell in row.split('">')[1:]],
+                         [str(number) for number in numbers])
+
+    TV_METRICS = ("4", "1 (25.0%)", "2", "1 (3 queries)", "1 (1 queries)")
+
+    def test_selection_applies_to_every_count(self):
+        report = self.report("--client", self.TV)
+        self.assert_metrics(report, self.TV_METRICS)
+        self.assert_named(report, self.ADS, 3, 1)
+        self.assert_named(report, self.SHARED, 1, 0)
+        self.assertIn("Every count covers only the one client", report)
+
+    def test_no_selector_still_counts_every_device(self):
+        report = self.report()
+        self.assert_metrics(report, ("7", "4 (57.1%)", "3", "2 (5 queries)", "1 (2 queries)"))
+        self.assert_named(report, self.ADS, 4, 2)
+        self.assertNotIn("Every count covers only", report)
+
+    def test_client_applies_to_both_logs(self):
+        report = self.report("--before", str(self.before), "--client", self.TV)
+        self.assert_metrics(report, ("1", "1 (100.0%)", "1", "0 (0 queries)", "1 (1 queries)"),
+                            self.TV_METRICS)
+        self.assert_named(report, self.SHARED, 1, 0, 1, 1)
+        self.assertNotIn("cannot verify", report)
+
+    def test_previous_client_applies_only_to_before_log(self):
+        report = self.report("--before", str(self.before), "--client", self.TV,
+                             "--previous-client", self.OLD_TV)
+        self.assert_metrics(report, ("5", "2 (40.0%)", "4", "1 (2 queries)", "3 (3 queries)"),
+                            self.TV_METRICS)
+        self.assert_named(report, self.ADS, 3, 1, 2, 2)
+        self.assert_named(report, self.SHARED, 1, 0, 1, 0)
+        self.assertIn("cannot verify", report)
+
+    def assert_refused(self, *extra, private=()):
+        self.out.write_text("existing report", encoding="utf-8")
+        code, output = self.run_pack(*extra)
+        self.assertNotIn(code, (0, None))
+        self.assertEqual(self.out.read_text(encoding="utf-8"), "existing report")
+        for value in private:
+            self.assertNotIn(value, output)
+        return output
+
+    def test_unmatched_client_refused_without_echo(self):
+        # Exact match: neither a prefix nor another case selects a device.
+        for bad in ("192.0.2.5", "PRIVATE-TV-NAME"):
+            with self.subTest(bad=bad):
+                output = self.assert_refused("--client", bad, private=(bad, self.TV))
+                self.assertIn("No queries match the selected client in the input", output)
+        output = self.assert_refused("--before", str(self.before), "--client", self.OTHER,
+                                     private=(self.OTHER,))
+        self.assertIn("client in the --before log", output)
+        output = self.assert_refused("--before", str(self.before), "--client", self.TV,
+                                     "--previous-client", "PRIVATE-OLD",
+                                     private=("PRIVATE-OLD", self.TV))
+        self.assertIn("client in the --before log", output)
+
+    def test_unparsed_log_is_not_reported_as_unmatched_client(self):
+        self.log.write_text('{"data": []}', encoding="utf-8")
+        output = self.assert_refused("--client", self.TV, private=(self.TV,))
+        self.assertIn("Parsed zero queries", output)
+
+    def test_invalid_combinations_refused_without_echo(self):
+        before = ("--before", str(self.before))
+        for extra in (("--previous-client", self.OLD_TV),
+                      ("--client", self.TV, "--previous-client", self.OLD_TV),
+                      before + ("--previous-client", self.OLD_TV),
+                      ("--client", ""), ("--client", "  "),
+                      before + ("--client", self.TV, "--previous-client", ""),
+                      ("--client", self.TV, "--client", self.OTHER)):
+            with self.subTest(extra=extra):
+                self.assert_refused(*extra, private=(self.TV, self.OTHER, self.OLD_TV))
+
+    def test_argument_errors_do_not_echo_values(self):
+        for extra in (("--client", "Living", "PRIVATE-ROOM"),
+                      ("--clients", "PRIVATE-ROOM"),
+                      ("--previous-cleint=PRIVATE-ROOM",),
+                      ("--clients=PRIVATE-ROOM expected one argument",),
+                      ("--b=PRIVATE-ROOM",)):
+            with self.subTest(extra=extra):
+                output = self.assert_refused(*extra, private=("PRIVATE-ROOM",))
+                self.assertIn("values are not shown", output)
 
 
 if __name__ == "__main__":
