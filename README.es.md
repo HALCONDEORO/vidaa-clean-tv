@@ -46,7 +46,7 @@ guía en español. Las demás guías técnicas enlazadas siguen en inglés.
 | Solo tienes el mando | [Ajustes del televisor](docs/01-on-device-settings.es.md) |
 | Tienes un ordenador siempre encendido o una Raspberry Pi | [Filtrado DNS](docs/02-dns-filtering.md) y [observación](docs/03-observing-dns.md) |
 | Vas a probar un VIDAA por primera vez | [Protocolo de primera sesión](docs/05-first-hardware-session.es.md) |
-| Quieres probar las herramientas sin televisor ni red | [Ejemplo sintético sin conexión](docs/06-offline-example.md) |
+| Quieres probar las herramientas sin televisor ni red | [Ejemplo sintético sin conexión](docs/06-offline-example.es.md) |
 | Te preocupa que deje de funcionar una aplicación | [Compatibilidad por aplicación](docs/08-app-compatibility.md) y [solución de problemas](TROUBLESHOOTING.md) |
 | Quieres compartir tus resultados sin exponer tu navegación | [Paquete de sesión](docs/09-share-your-results.es.md) |
 
